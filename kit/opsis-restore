@@ -14,7 +14,7 @@ for a in "$@"; do
     --auto|--yes) AUTO=1 ;;
     --db-only)    DO_FILES=0 ;;
     --files-only) DO_DB=0 ;;
-    *) die "અજાણ્યો વિકલ્પ: $a" ;;
+    *) die "Unknown option: $a" ;;
   esac
 done
 require_remote
@@ -23,25 +23,25 @@ rc=0
 if [ "$DO_DB" -eq 1 ]; then
   latest=$(rclone lsf "$REMOTE/db" --files-only 2>/dev/null | grep '\.dump$' | sort | tail -n1)
   if [ -z "$latest" ]; then
-    log "Drive પર ડેટાબેઝ બેકઅપ નથી (પહેલી વાર હોય તો સામાન્ય છે)"
+    log "No database backup found on Drive (normal if this is the first time)"
     rc=3
   else
     if [ "$AUTO" -eq 0 ]; then
-      read -r -p "ડેટાબેઝ '$latest' થી ફરી લખાશે. ચાલુ રાખવા 'yes' લખો: " ans
-      [ "$ans" = "yes" ] || die "રદ કર્યું."
+      read -r -p "Database will be overwritten with '$latest'. Type 'yes' to continue: " ans
+      [ "$ans" = "yes" ] || die "Cancelled."
     fi
     TMP=/workspace/.opsis-db-tmp
     rm -rf "$TMP"; mkdir -p "$TMP"
-    log "ડેટાબેઝ restore: $latest"
-    rclone copy "$REMOTE/db/$latest" "$TMP/" || die "ડમ્પ ડાઉનલોડ થયો નહીં"
+    log "Database restore: $latest"
+    rclone copy "$REMOTE/db/$latest" "$TMP/" || die "Failed to download dump"
     pg_restore --clean --if-exists --no-owner --no-privileges -d "$DB_URL_PLAIN" "$TMP/$latest"
     prc=$?
     rm -rf "$TMP"
     tables=$(psql "$DB_URL_PLAIN" -tAc "select count(*) from information_schema.tables where table_schema='public'" 2>/dev/null || echo 0)
     if [ "${tables:-0}" -gt 0 ]; then
-      log "✅ ડેટાબેઝ પાછો આવ્યો ($tables ટેબલ; pg_restore code $prc)"
+      log "✅ Database restored ($tables tables; pg_restore code $prc)"
     else
-      warn "ડેટાબેઝ restore પછી કોઈ ટેબલ નથી — કંઈક ખોટું થયું"
+      warn "No tables found after database restore — something went wrong"
       rc=1
     fi
   fi
@@ -51,12 +51,12 @@ if [ "$DO_FILES" -eq 1 ]; then
   for pair in "${SYNC_DIRS[@]}"; do
     dst="${pair%%|*}"; sub="${pair##*|}"
     if ! rclone lsf "$REMOTE" --dirs-only 2>/dev/null | grep -qx "$sub/"; then
-      log "Drive પર '$sub' નથી — છોડ્યું"; continue
+      log "'$sub' not found on Drive — skipped"; continue
     fi
     mkdir -p "$dst"
     log "Drive:$sub → $dst"
-    rclone copy "$REMOTE/$sub" "$dst" "${COPY_FLAGS[@]}" "${EXCL[@]}" || { warn "$sub restore માં ભૂલ"; rc=1; }
+    rclone copy "$REMOTE/$sub" "$dst" "${COPY_FLAGS[@]}" "${EXCL[@]}" || { warn "Error restoring $sub"; rc=1; }
   done
-  [ "$rc" -eq 0 ] && log "✅ ફાઇલો પાછી આવી ગઈ"
+  [ "$rc" -eq 0 ] && log "✅ Files restored"
 fi
 exit "$rc"
