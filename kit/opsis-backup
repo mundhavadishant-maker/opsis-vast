@@ -10,19 +10,19 @@ TMP=/workspace/.opsis-db-tmp
 rm -rf "$TMP"; mkdir -p "$TMP"
 FAIL=0
 
-log "1) ડેટાબેઝ બેકઅપ (લાઇબ્રેરી/જોબ્સ)"
+log "1) Database Backup (Library/Jobs)"
 if pg_isready -q -h 127.0.0.1 -p 5432; then
   if pg_dump -Fc "$DB_URL_PLAIN" -f "$TMP/opsis-$TS.dump"; then
     if rclone copy "$TMP" "$REMOTE/db" && rclone check "$TMP" "$REMOTE/db" --one-way; then
-      log "   ✅ ડેટાબેઝ ડમ્પ Drive પર ચકાસાયો (opsis-$TS.dump)"
+      log "   ✅ Database dump verified on Drive (opsis-$TS.dump)"
     else
-      warn "ડેટાબેઝ ડમ્પ Drive પર ચકાસાયો નહીં"; FAIL=1
+      warn "Database dump not verified on the drive"; FAIL=1
     fi
   else
-    warn "pg_dump નિષ્ફળ"; FAIL=1
+    warn "pg_dump failed"; FAIL=1
   fi
 else
-  warn "Postgres ચાલુ નથી — ડેટાબેઝ બેકઅપ થઈ શક્યું નહીં"; FAIL=1
+  warn "Postgres is not running — Could not back up database"; FAIL=1
 fi
 rm -rf "$TMP"
 
@@ -31,21 +31,21 @@ for pair in "${SYNC_DIRS[@]}"; do
   src="${pair%%|*}"; sub="${pair##*|}"
   log "$n) $src → Drive:$sub"; n=$((n + 1))
   if [ ! -d "$src" ] || [ -z "$(ls -A "$src" 2>/dev/null)" ]; then
-    log "   (ખાલી — છોડ્યું)"; continue
+    log "   (Left — blank)"; continue
   fi
   if rclone copy "$src" "$REMOTE/$sub" "${COPY_FLAGS[@]}" "${EXCL[@]}" \
      && rclone check "$src" "$REMOTE/$sub" --one-way "${EXCL[@]}"; then
-    log "   ✅ ચકાસાયું"
+    log "   ✅ Verified"
   else
-    warn "$src નું બેકઅપ ચકાસાયું નહીં"; FAIL=1
+    warn "Backup of $src was not verified"; FAIL=1
   fi
 done
 
 echo
 if [ "$FAIL" -eq 0 ]; then
-  echo "✅ બધું બેકઅપ Google Drive પર ચકાસાઈ ગયું."
+  echo "✅ Everything has been backed up to Google Drive."
   exit 0
 else
-  echo "❌ બેકઅપ અધૂરું/નિષ્ફળ છે — ઉપરની ચેતવણીઓ જુઓ. હમણાં Destroy ન કરો."
+  echo "❌ The backup is incomplete/failed — see the warnings above. Do not Destroy it yet."
   exit 1
 fi
