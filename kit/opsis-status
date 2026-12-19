@@ -2,16 +2,16 @@
 # Quick health check.
 source /opt/opsis-kit/lib.sh
 setup_rclone_conf
-chk() { if port_open "$2"; then echo "  ✅ $1 (:$2)"; else echo "  ❌ $1 (:$2) ચાલુ નથી"; fi; }
-echo "સેવાઓ:"
+chk() { if port_open "$2"; then echo "  ✅ $1 (:$2)"; else echo "  ❌ $1 (:$2) not running"; fi; }
+echo "Services:"
 chk "Postgres"  5432
 chk "ComfyUI"   18188
 chk "Opsis API" 8400
 chk "Opsis Web" 3000
 echo
-echo "જગ્યા (/workspace):"; df -h /workspace | tail -n1
-echo "મીડિયા: $(du -sh "$DATA/media" 2>/dev/null | cut -f1)"
+echo "Space (/workspace):"; df -h /workspace | tail -n1
+echo "Media: $(du -sh "$DATA/media" 2>/dev/null | cut -f1)"
 if rclone listremotes 2>/dev/null | grep -qx "${REMOTE_NAME}:"; then
   echo
-  echo "Drive પર છેલ્લો ડેટાબેઝ બેકઅપ: $(rclone lsf "$REMOTE/db" --files-only 2>/dev/null | sort | tail -n1)"
+  echo "Latest database backup on Drive: $(rclone lsf "$REMOTE/db" --files-only 2>/dev/null | sort | tail -n1)"
 fi
