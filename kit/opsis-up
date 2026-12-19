@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# (Re)start Opsis: API + worker + web app.
-set -uo pipefail
+# Quick health check.
 source /opt/opsis-kit/lib.sh
-unset VIRTUAL_ENV
-mkdir -p "$LOGDIR" "$RUNDIR"
-[ -f "$OPSIS_HOME/.env" ] || die ".env નથી — પહેલા opsis-boot ચલાવો"
-opsis-down >/dev/null 2>&1 || true
-cd "$OPSIS_HOME" || exit 1
-set -a; . ./.env; set +a
-setsid nohup pnpm dev > "$LOGDIR/dev.log" 2>&1 < /dev/null &
-echo $! > "$RUNDIR/dev.pid"
-log "Opsis શરૂ કર્યું (log: $LOGDIR/dev.log)"
+setup_rclone_conf
+chk() { if port_open "$2"; then echo "  ✅ $1 (:$2)"; else echo "  ❌ $1 (:$2) not running"; fi; }
+echo "Services:"
+chk "Postgres"  5432
+chk "ComfyUI"   18188
+chk "Opsis API" 8400
+chk "Opsis Web" 3000
+echo
+echo "Space (/workspace):"; df -h /workspace | tail -n1
+echo "Media: $(du -sh "$DATA/media" 2>/dev/null | cut -f1)"
+if rclone listremotes 2>/dev/null | grep -qx "${REMOTE_NAME}:"; then
+  echo
+  echo "Latest database backup on Drive: $(rclone lsf "$REMOTE/db" --files-only 2>/dev/null | sort | tail -n1)"
+fi
