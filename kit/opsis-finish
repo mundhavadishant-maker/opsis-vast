@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Run this when you are done working: backup + verification, then the green light to Destroy.
 source /opt/opsis-kit/lib.sh
-echo "ધ્યાન: Opsis માં કોઈ વિડિયો/ઇમેજ જોબ હજી ચાલતો ન હોય તે ખાતરી કરો."
+echo "Note: Make sure no video/image job is still running in Opsis."
 echo
 if opsis-backup; then
   echo
-  echo "🟢 હવે Vast.ai પર આ instance ને DESTROY કરી શકો છો (Stop નહીં — Stop માં ડિસ્કનો ચાર્જ ચાલુ રહે છે)."
+  echo "🟢 You can now DESTROY this instance on Vast.ai (not Stop — Stop still incurs disk charges)."
 else
   echo
-  echo "🔴 બેકઅપ સફળ નથી — Destroy ન કરો. ભૂલ સુધારીને opsis-finish ફરી ચલાવો."
+  echo "🔴 Backup failed — do not Destroy. Fix the error and run opsis-finish again."
   exit 1
 fi
