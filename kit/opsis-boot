@@ -7,7 +7,7 @@ unset VIRTUAL_ENV
 
 mkdir -p "$LOGDIR" "$RUNDIR" "$DATA/media" /workspace/projects /workspace/scripts /workspace/workflows
 T0=$(date +%s)
-log "=== Opsis boot શરૂ ==="
+log "=== Opsis boot start ==="
 setup_rclone_conf
 
 # --- 1. Everything worth keeping lives in /workspace/opsis-data ------------
@@ -38,7 +38,7 @@ write_env() {
   )
 }
 write_env
-log ".env તૈયાર (PROVIDER_MODE=${PROVIDER_MODE:-mock})"
+log ".env Ready (PROVIDER_MODE=${PROVIDER_MODE:-mock})"
 
 # --- 3. Postgres (installed in the image, data restored from Drive) --------
 setup_postgres() {
@@ -56,8 +56,8 @@ setup_postgres() {
   runuser -u postgres -- psql -qtAc "SELECT 1 FROM pg_database WHERE datname='studio'" | grep -q 1 \
     || runuser -u postgres -- psql -qc "CREATE DATABASE studio OWNER studio"
 }
-setup_postgres || die "Postgres શરૂ થયું નહીં (log: /var/log/postgresql/)"
-log "Postgres તૈયાર"
+setup_postgres || die "Postgres did not start (log: /var/log/postgresql/)"
+log "Postgres Ready"
 
 # --- 4. Restore previous work from Google Drive (first boot only) ----------
 MARK=/workspace/.opsis-restored
@@ -66,34 +66,34 @@ if [ ! -f "$MARK" ]; then
     opsis-restore --auto --db-only; rc=$?
     case "$rc" in
       0|3) touch "$MARK" ;;
-      *)   warn "DB restore નિષ્ફળ (code $rc). નવા ખાલી ડેટાબેઝ સાથે આગળ વધું છું — જૂના બેકઅપ Drive પર સલામત છે." ;;
+      *)   warn "DB restore failed (code $rc). Moving forward with a new empty database — the old backup is safe on Drive." ;;
     esac
     nohup opsis-restore --auto --files-only > "$LOGDIR/restore-files.log" 2>&1 &
-    log "મીડિયા/પ્રોજેક્ટ ફાઇલો background માં પાછી આવી રહી છે (log: restore-files.log)"
+    log "Media/project files are being restored in the background. (log: restore-files.log)"
   else
-    warn "Google Drive configure નથી — restore છોડ્યું (નવી શરૂઆત)."
+    warn "Google Drive not configured — restore skipped (fresh start)."
   fi
 else
-  log "આ instance પર restore પહેલેથી થયેલું છે — છોડ્યું"
+  log "A restore has already been performed on this instance — skipped"
 fi
 
 # --- 5. Database migrations -------------------------------------------------
 ( cd "$OPSIS_HOME" && set -a && . ./.env && set +a && pnpm db:migrate ) >> "$LOGDIR/migrate.log" 2>&1 \
-  && log "Migrations પૂરા" || warn "Migrations માં ભૂલ — જુઓ: $LOGDIR/migrate.log"
+  && log "Migrations પૂરા" || warn "Migrations Error in — See: $LOGDIR/migrate.log"
 
 # --- 6. Models (background, so everything else starts meanwhile) ------------
 if [ -n "${OPSIS_MODEL_GROUPS:-}" ]; then
   nohup opsis-models > "$LOGDIR/models.log" 2>&1 &
-  log "મોડેલ ડાઉનલોડ background માં શરૂ: ${OPSIS_MODEL_GROUPS} (log: models.log)"
+  log "Model download started in the background: ${OPSIS_MODEL_GROUPS} (log: models.log)"
 fi
 
 # --- 7. Start API + worker + web --------------------------------------------
 opsis-up
-wait_port 8400 120 && log "API ચાલુ (8400)" || warn "API હજી ચાલુ થયું નથી — opsis-logs જુઓ"
-wait_port 3000 120 && log "Web ચાલુ (3000)"  || warn "Web હજી ચાલુ થયું નથી — opsis-logs જુઓ"
-port_open 18188 && log "ComfyUI ચાલુ (18188)" || warn "ComfyUI હજી ચાલુ નથી (થોડી વાર રાહ જુઓ)"
+wait_port 8400 120 && log "API On (8400)" || warn "API It hasn't started yet — check opsis-logs"
+wait_port 3000 120 && log "Web On (3000)"  || warn "Web It hasn't started yet — check opsis-logs"
+port_open 18188 && log "ComfyUI On (18188)" || warn "ComfyUI Not started yet (please wait a while)"
 
-log "=== તૈયાર ($(( $(date +%s) - T0 )) સેકન્ડ) ==="
-echo "UI ખોલવા તમારા PC પર (Vast.ai નો SSH કમાન્ડ વાપરીને):"
+log "=== Ready ($(( $(date +%s) - T0 )) seconds) ==="
+echo "UI To open on your PC (using Vast.ai's SSH command):"
 echo "  ssh -p <PORT> -L 3000:localhost:3000 -L 8400:localhost:8400 root@<IP>"
-echo "પછી બ્રાઉઝરમાં: http://localhost:3000"
+echo "Then in the browser: http://localhost:3000"
