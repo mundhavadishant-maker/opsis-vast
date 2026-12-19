@@ -32,18 +32,18 @@ setup_rclone_conf() {
     local d="${HOME:-/root}/.config/rclone"
     mkdir -p "$d"
     ( umask 077; echo "$RCLONE_CONF_B64" | base64 -d > "$d/rclone.conf" ) \
-      || warn "RCLONE_CONF_B64 decode થઈ નહીં — વેરિયેબલ ફરી તપાસો"
+      || warn "RCLONE_CONF_B64 could not be decoded — please re-check the variable."
   fi
 }
 
 # Stop with a clear message unless Google Drive is reachable and writable.
 require_remote() {
   setup_rclone_conf
-  command -v rclone >/dev/null 2>&1 || die "rclone ઇન્સ્ટોલ નથી."
+  command -v rclone >/dev/null 2>&1 || die "rclone is not installed."
   rclone listremotes 2>/dev/null | grep -qx "${REMOTE_NAME}:" \
-    || die "rclone remote '${REMOTE_NAME}' મળ્યો નથી. Vast.ai માં RCLONE_CONF_B64 વેરિયેબલ સેટ કરો."
+    || die "rclone remote '${REMOTE_NAME}' Not found. Set the RCLONE_CONF_B64 variable in Vast.ai."
   rclone mkdir "$REMOTE" >/dev/null 2>&1 \
-    || die "Google Drive સુધી પહોંચાયું નહીં (token અથવા નેટવર્ક તપાસો)."
+    || die "Google Drive not reached (check token or network)."
 }
 
 port_open() { (echo > "/dev/tcp/127.0.0.1/$1") >/dev/null 2>&1; }
