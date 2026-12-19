@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# (Re)start Opsis: API + worker + web app.
+set -uo pipefail
+source /opt/opsis-kit/lib.sh
+unset VIRTUAL_ENV
+mkdir -p "$LOGDIR" "$RUNDIR"
+[ -f "$OPSIS_HOME/.env" ] || die ".env નથી — પહેલા opsis-boot ચલાવો"
+opsis-down >/dev/null 2>&1 || true
+cd "$OPSIS_HOME" || exit 1
+set -a; . ./.env; set +a
+setsid nohup pnpm dev > "$LOGDIR/dev.log" 2>&1 < /dev/null &
+echo $! > "$RUNDIR/dev.pid"
+log "Opsis શરૂ કર્યું (log: $LOGDIR/dev.log)"

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Download ComfyUI model files for Opsis.
+#   opsis-models wan5b flux-klein        (or set OPSIS_MODEL_GROUPS=wan5b,flux-klein)
+# Group names: wan5b, flux-klein, ltx, core, camera, wan-shared, move, uni3c, animate2, vace
+# (LTX needs HF_TOKEN and the license accepted on Hugging Face.)
+set -uo pipefail
+source /opt/opsis-kit/lib.sh
+unset VIRTUAL_ENV
+
+groups=("$@")
+if [ "${#groups[@]}" -eq 0 ] && [ -n "${OPSIS_MODEL_GROUPS:-}" ]; then
+  IFS=', ' read -r -a groups <<< "$OPSIS_MODEL_GROUPS"
+fi
+[ "${#groups[@]}" -gt 0 ] || die "ઉપયોગ: opsis-models wan5b flux-klein"
+
+dir=""
+for _ in $(seq 1 120); do          # wait up to 10 min for ComfyUI's folder to exist
+  dir=$(find_comfy_models) && break
+  sleep 5
+done
+[ -n "$dir" ] || die "ComfyUI નું models ફોલ્ડર મળ્યું નહીં. COMFY_MODELS_DIR વેરિયેબલ સેટ કરો."
+log "Models ફોલ્ડર: $dir"
+
+args=(); for g in "${groups[@]}"; do args+=(--group "$g"); done
+cd "$OPSIS_HOME" || exit 1
+set -a; [ -f .env ] && . ./.env; set +a
+uv run python infra/runpod/wan-core/fetch_models.py --local --dest "$dir" "${args[@]}"

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Follow all Opsis logs (Ctrl+C to quit).
+mkdir -p /var/log/opsis
+tail -n 40 -F /var/log/opsis/*.log /var/log/opsis-boot.log 2>/dev/null

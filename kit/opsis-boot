@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Runs when a fresh Vast.ai instance starts (called from the On-start script).
+# Safe to run again: it will not overwrite work on a restarted instance.
+set -uo pipefail
+source /opt/opsis-kit/lib.sh
+unset VIRTUAL_ENV
+
+mkdir -p "$LOGDIR" "$RUNDIR" "$DATA/media" /workspace/projects /workspace/scripts /workspace/workflows
+T0=$(date +%s)
+log "=== Opsis boot શરૂ ==="
+setup_rclone_conf
+
+# --- 1. Everything worth keeping lives in /workspace/opsis-data ------------
+if [ -d "$OPSIS_HOME/data" ] && [ ! -L "$OPSIS_HOME/data" ]; then rm -rf "$OPSIS_HOME/data"; fi
+ln -sfn "$DATA" "$OPSIS_HOME/data"
+
+# --- 2. .env (built fresh each boot; keys come from Vast.ai variables) ------
+write_env() {
+  local f="$OPSIS_HOME/.env" v
+  (
+    umask 077
+    {
+      echo "DATABASE_URL=postgresql+asyncpg://studio:studio@127.0.0.1:5432/studio"
+      echo "QUEUE_DATABASE_URL=postgresql://studio:studio@127.0.0.1:5432/studio"
+      echo "PROVIDER_MODE=${PROVIDER_MODE:-mock}"
+      echo "LLM_MODE=${LLM_MODE:-mock}"
+      echo "MEDIA_ROOT=./data/media"
+      echo "REGISTRY_DIR=./registry"
+      echo "WEB_ORIGIN=http://localhost:3000"
+      echo "API_PORT=8400"
+      echo "COMFYUI_URL=http://127.0.0.1:18188"
+      for v in LIVE_ROUTE_ALLOWLIST TIMEZONE KEYS_SECRET FAL_KEY GEMINI_API_KEY RUNWAY_API_KEY \
+               REPLICATE_API_TOKEN ANTHROPIC_API_KEY RUNPOD_API_KEY RUNPOD_WAN_CORE_ENDPOINT \
+               ELEVENLABS_API_KEY REACTOR_API_KEY PIKA_API_KEY TOPVIEW_API_KEY WORLDLABS_API_KEY; do
+        if [ -n "${!v:-}" ]; then echo "$v=${!v}"; fi
+      done
+    } > "$f"
+  )
+}
+write_env
+log ".env તૈયાર (PROVIDER_MODE=${PROVIDER_MODE:-mock})"
+
+# --- 3. Postgres (installed in the image, data restored from Drive) --------
+setup_postgres() {
+  cd /tmp || return 1
+  mkdir -p /var/run/postgresql && chown postgres:postgres /var/run/postgresql
+  if ! pg_lsclusters | grep -q "^${PG_MAJOR} main"; then pg_createcluster "${PG_MAJOR}" main; fi
+  pg_ctlcluster "${PG_MAJOR}" main start 2>/dev/null || true
+  local i=0
+  until pg_isready -q -h 127.0.0.1 -p 5432; do
+    i=$((i + 1)); [ "$i" -gt 30 ] && return 1; sleep 1
+  done
+  # Local, throw-away, 127.0.0.1-only database: superuser keeps restore simple.
+  runuser -u postgres -- psql -qtAc "SELECT 1 FROM pg_roles WHERE rolname='studio'" | grep -q 1 \
+    || runuser -u postgres -- psql -qc "CREATE ROLE studio LOGIN SUPERUSER PASSWORD 'studio'"
+  runuser -u postgres -- psql -qtAc "SELECT 1 FROM pg_database WHERE datname='studio'" | grep -q 1 \
+    || runuser -u postgres -- psql -qc "CREATE DATABASE studio OWNER studio"
+}
+setup_postgres || die "Postgres શરૂ થયું નહીં (log: /var/log/postgresql/)"
+log "Postgres તૈયાર"
+
+# --- 4. Restore previous work from Google Drive (first boot only) ----------
+MARK=/workspace/.opsis-restored
+if [ ! -f "$MARK" ]; then
+  if rclone listremotes 2>/dev/null | grep -qx "${REMOTE_NAME}:"; then
+    opsis-restore --auto --db-only; rc=$?
+    case "$rc" in
+      0|3) touch "$MARK" ;;
+      *)   warn "DB restore નિષ્ફળ (code $rc). નવા ખાલી ડેટાબેઝ સાથે આગળ વધું છું — જૂના બેકઅપ Drive પર સલામત છે." ;;
+    esac
+    nohup opsis-restore --auto --files-only > "$LOGDIR/restore-files.log" 2>&1 &
+    log "મીડિયા/પ્રોજેક્ટ ફાઇલો background માં પાછી આવી રહી છે (log: restore-files.log)"
+  else
+    warn "Google Drive configure નથી — restore છોડ્યું (નવી શરૂઆત)."
+  fi
+else
+  log "આ instance પર restore પહેલેથી થયેલું છે — છોડ્યું"
+fi
+
+# --- 5. Database migrations -------------------------------------------------
+( cd "$OPSIS_HOME" && set -a && . ./.env && set +a && pnpm db:migrate ) >> "$LOGDIR/migrate.log" 2>&1 \
+  && log "Migrations પૂરા" || warn "Migrations માં ભૂલ — જુઓ: $LOGDIR/migrate.log"
+
+# --- 6. Models (background, so everything else starts meanwhile) ------------
+if [ -n "${OPSIS_MODEL_GROUPS:-}" ]; then
+  nohup opsis-models > "$LOGDIR/models.log" 2>&1 &
+  log "મોડેલ ડાઉનલોડ background માં શરૂ: ${OPSIS_MODEL_GROUPS} (log: models.log)"
+fi
+
+# --- 7. Start API + worker + web --------------------------------------------
+opsis-up
+wait_port 8400 120 && log "API ચાલુ (8400)" || warn "API હજી ચાલુ થયું નથી — opsis-logs જુઓ"
+wait_port 3000 120 && log "Web ચાલુ (3000)"  || warn "Web હજી ચાલુ થયું નથી — opsis-logs જુઓ"
+port_open 18188 && log "ComfyUI ચાલુ (18188)" || warn "ComfyUI હજી ચાલુ નથી (થોડી વાર રાહ જુઓ)"
+
+log "=== તૈયાર ($(( $(date +%s) - T0 )) સેકન્ડ) ==="
+echo "UI ખોલવા તમારા PC પર (Vast.ai નો SSH કમાન્ડ વાપરીને):"
+echo "  ssh -p <PORT> -L 3000:localhost:3000 -L 8400:localhost:8400 root@<IP>"
+echo "પછી બ્રાઉઝરમાં: http://localhost:3000"

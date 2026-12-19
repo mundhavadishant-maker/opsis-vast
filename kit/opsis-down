@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Stop Opsis (API + worker + web).
+source /opt/opsis-kit/lib.sh
+if [ -f "$RUNDIR/dev.pid" ]; then
+  pid=$(cat "$RUNDIR/dev.pid")
+  kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null
+  sleep 2
+  rm -f "$RUNDIR/dev.pid"
+fi
+pkill -f "studio\.api" 2>/dev/null
+pkill -f "studio\.worker" 2>/dev/null
+pkill -f "next dev" 2>/dev/null
+pkill -f "next-server" 2>/dev/null
+exit 0

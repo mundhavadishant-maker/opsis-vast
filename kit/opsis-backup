@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Back up your work to Google Drive and VERIFY it arrived.
+# Incremental: only new/changed files are uploaded, so run it as often as you like.
+set -uo pipefail
+source /opt/opsis-kit/lib.sh
+require_remote
+
+TS=$(date +%Y%m%d-%H%M%S)
+TMP=/workspace/.opsis-db-tmp
+rm -rf "$TMP"; mkdir -p "$TMP"
+FAIL=0
+
+log "1) ડેટાબેઝ બેકઅપ (લાઇબ્રેરી/જોબ્સ)"
+if pg_isready -q -h 127.0.0.1 -p 5432; then
+  if pg_dump -Fc "$DB_URL_PLAIN" -f "$TMP/opsis-$TS.dump"; then
+    if rclone copy "$TMP" "$REMOTE/db" && rclone check "$TMP" "$REMOTE/db" --one-way; then
+      log "   ✅ ડેટાબેઝ ડમ્પ Drive પર ચકાસાયો (opsis-$TS.dump)"
+    else
+      warn "ડેટાબેઝ ડમ્પ Drive પર ચકાસાયો નહીં"; FAIL=1
+    fi
+  else
+    warn "pg_dump નિષ્ફળ"; FAIL=1
+  fi
+else
+  warn "Postgres ચાલુ નથી — ડેટાબેઝ બેકઅપ થઈ શક્યું નહીં"; FAIL=1
+fi
+rm -rf "$TMP"
+
+n=2
+for pair in "${SYNC_DIRS[@]}"; do
+  src="${pair%%|*}"; sub="${pair##*|}"
+  log "$n) $src → Drive:$sub"; n=$((n + 1))
+  if [ ! -d "$src" ] || [ -z "$(ls -A "$src" 2>/dev/null)" ]; then
+    log "   (ખાલી — છોડ્યું)"; continue
+  fi
+  if rclone copy "$src" "$REMOTE/$sub" "${COPY_FLAGS[@]}" "${EXCL[@]}" \
+     && rclone check "$src" "$REMOTE/$sub" --one-way "${EXCL[@]}"; then
+    log "   ✅ ચકાસાયું"
+  else
+    warn "$src નું બેકઅપ ચકાસાયું નહીં"; FAIL=1
+  fi
+done
+
+echo
+if [ "$FAIL" -eq 0 ]; then
+  echo "✅ બધું બેકઅપ Google Drive પર ચકાસાઈ ગયું."
+  exit 0
+else
+  echo "❌ બેકઅપ અધૂરું/નિષ્ફળ છે — ઉપરની ચેતવણીઓ જુઓ. હમણાં Destroy ન કરો."
+  exit 1
+fi
