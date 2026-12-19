@@ -11,15 +11,15 @@ groups=("$@")
 if [ "${#groups[@]}" -eq 0 ] && [ -n "${OPSIS_MODEL_GROUPS:-}" ]; then
   IFS=', ' read -r -a groups <<< "$OPSIS_MODEL_GROUPS"
 fi
-[ "${#groups[@]}" -gt 0 ] || die "ઉપયોગ: opsis-models wan5b flux-klein"
+[ "${#groups[@]}" -gt 0 ] || die "Usage: opsis-models wan5b flux-klein"
 
 dir=""
 for _ in $(seq 1 120); do          # wait up to 10 min for ComfyUI's folder to exist
   dir=$(find_comfy_models) && break
   sleep 5
 done
-[ -n "$dir" ] || die "ComfyUI નું models ફોલ્ડર મળ્યું નહીં. COMFY_MODELS_DIR વેરિયેબલ સેટ કરો."
-log "Models ફોલ્ડર: $dir"
+[ -n "$dir" ] || die "ComfyUI models folder not found. Set the COMFY_MODELS_DIR variable."
+log "Models folder: $dir"
 
 args=(); for g in "${groups[@]}"; do args+=(--group "$g"); done
 cd "$OPSIS_HOME" || exit 1
